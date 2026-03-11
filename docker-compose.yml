@@ -1,0 +1,52 @@
+version: "3.9"
+
+services:
+  # ── OpenClaw Gateway (clawdbot) ─────────────────────────────────────────
+  # Replace the image with your actual clawdbot image / registry path.
+  # Expose port 8080 internally; the backend communicates with it via
+  # the service name "openclaw" on the Docker network.
+  openclaw:
+    image: clawdbot/gateway:latest          # <- replace with real image
+    restart: unless-stopped
+    environment:
+      - CLAWDBOT_PORT=8080
+      # Add any additional clawdbot env vars here (model paths, API keys, etc.)
+    ports:
+      - "8080:8080"
+    networks:
+      - briefcast_net
+
+  # ── FastAPI Backend ─────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # reach OpenClaw daemon on host
+    volumes:
+      - ./backend/briefcast.db:/app/briefcast.db
+      - ./backend/token.json:/app/token.json   # Google Calendar OAuth token
+    ports:
+      - "8000:8000"
+    networks:
+      - briefcast_net
+
+  # ── React Frontend (Nginx) ──────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    depends_on:
+      - backend
+    networks:
+      - briefcast_net
+
+networks:
+  briefcast_net:
+    driver: bridge
